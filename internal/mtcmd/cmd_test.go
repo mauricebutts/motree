@@ -395,6 +395,7 @@ func TestCmdListFzfArgs_IncludesDockAndQuitBindings(t *testing.T) {
 		"--id-nth=1",
 		"--read0",
 		"--print0",
+		"--ansi",
 		"--listen=/tmp/mt-cmd.sock",
 		"--bind=enter:execute-silent('/usr/local/bin/mt' __mt_cmd_dock {1})",
 		"--bind=ctrl-c:execute-silent('/usr/local/bin/mt' __mt_cmd_quit)+abort",

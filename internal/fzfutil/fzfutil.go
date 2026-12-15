@@ -32,7 +32,7 @@ func SupportsListen(runner executil.Runner) bool {
 
 // BuildArgs builds the fzf argv for `mt ls`'s picker:
 //
-//	fzf --delimiter='\t' --with-nth=2 --height=100% --reverse --track --id-nth=1 --read0 --print0 $listen_flag \
+//	fzf --delimiter='\t' --with-nth=2 --height=100% --reverse --track --id-nth=1 --read0 --print0 --ansi $listen_flag \
 //	  --preview="'<mt binary>' __mt_preview {1}" --preview-window=down,<lsPreviewHeightPercent>,wrap,follow
 //
 // --height=100% (matching `mt cmd`'s own picker) rather than a smaller
@@ -41,7 +41,8 @@ func SupportsListen(runner executil.Runner) bool {
 // pane can ever get, leaving dead terminal space below the whole picker
 // instead of giving that room to either the row list or the preview.
 //
-// --read0/--print0 are needed for multi-line rows — see Run. follow keeps
+// --read0/--print0 are needed for multi-line rows — see Run. --ansi
+// renders the colored PR status tags in each row. follow keeps
 // the preview scrolled to its bottom (tail -f style) rather than its top,
 // which matters because Preview's captured pane snapshot is a fixed number
 // of lines regardless of how tall the preview pane actually renders —
@@ -62,6 +63,7 @@ func BuildArgs(mtBinaryPath string, listen bool, socketPath string) []string {
 		"--id-nth=1",
 		"--read0",
 		"--print0",
+		"--ansi",
 	}
 
 	if listen {

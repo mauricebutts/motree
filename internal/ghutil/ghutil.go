@@ -3,6 +3,7 @@
 package ghutil
 
 import (
+	"encoding/json"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -88,4 +89,43 @@ func (g GH) runIn(dir, name string, args ...string) (stdout, stderr string, err 
 	script := "cd " + tmux.Quote(dir) + " && " + strings.Join(parts, " ")
 
 	return g.Runner.Run("sh", "-c", script)
+}
+
+// PR is the slice of `gh pr view --json number,state,isDraft` that mt ls
+// shows next to a session. State is gh's own value: OPEN, CLOSED or MERGED.
+type PR struct {
+	Number  int    `json:"number"`
+	State   string `json:"state"`
+	IsDraft bool   `json:"isDraft"`
+}
+
+// PRView looks up the PR for the worktree at dir by running
+// "gh pr view [prNumber] --json number,state,isDraft" from dir. With an
+// empty prNumber, gh resolves the PR from dir's checked-out branch, which
+// finds PRs in any state (open, closed or merged).
+//
+// found is false with a nil error when gh says the branch has no PR, so
+// callers can tell "no PR yet" apart from a real failure (auth, network).
+func (g GH) PRView(dir, prNumber string) (pr PR, found bool, err error) {
+	args := []string{"pr", "view"}
+	if prNumber != "" {
+		args = append(args, prNumber)
+	}
+	args = append(args, "--json", "number,state,isDraft")
+
+	stdout, stderr, err := g.runIn(dir, "gh", args...)
+	if err != nil {
+		if strings.Contains(strings.ToLower(stderr), "no pull requests found") {
+			return PR{}, false, nil
+		}
+		detail := strings.TrimSpace(stderr)
+		if detail == "" {
+			detail = err.Error()
+		}
+		return PR{}, false, fmt.Errorf("gh pr view failed: %s", detail)
+	}
+	if err := json.Unmarshal([]byte(stdout), &pr); err != nil {
+		return PR{}, false, fmt.Errorf("gh pr view: bad JSON: %w", err)
+	}
+	return pr, true, nil
 }

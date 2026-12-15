@@ -119,7 +119,7 @@ func Dock(d *Deps, targetName string) error {
 
 // cmdListFzfArgs builds `__mt_cmd_list`'s fzf argv:
 //
-//	fzf --delimiter='\t' --with-nth=2 --height=100% --reverse --track --id-nth=1 --read0 --print0 $listen_flag \
+//	fzf --delimiter='\t' --with-nth=2 --height=100% --reverse --track --id-nth=1 --read0 --print0 --ansi $listen_flag \
 //	  --bind "enter:execute-silent('<mt binary>' __mt_cmd_dock {1})" \
 //	  --bind "ctrl-c:execute-silent('<mt binary>' __mt_cmd_quit)+abort" \
 //	  --header='enter: show the selected claude pane on the right  ·  ctrl-c: quit command center'
@@ -138,6 +138,7 @@ func cmdListFzfArgs(mtBinaryPath string, listen bool, socketPath string) []strin
 		"--id-nth=1",
 		"--read0",
 		"--print0",
+		"--ansi",
 	}
 
 	if listen {
@@ -188,8 +189,10 @@ func List(d *Deps, mtBinaryPath string) error {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	var waitForPoller func()
+	waitForPRs := func() {}
 	if listen {
 		waitForPoller = fzfutil.StartReloadPoller(ctx, mtBinaryPath, socketPath)
+		waitForPRs = startPRRefresher(ctx, d.PRs, d.State.Sessions)
 	}
 
 	_, runErr := fzfutil.Run(runner, rows, args)
@@ -197,6 +200,7 @@ func List(d *Deps, mtBinaryPath string) error {
 	if waitForPoller != nil {
 		waitForPoller()
 	}
+	waitForPRs()
 	return runErr
 }
 

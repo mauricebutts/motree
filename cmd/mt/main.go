@@ -184,11 +184,15 @@ func newDeps() (*mtcmd.Deps, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &mtcmd.Deps{
+	d := &mtcmd.Deps{
 		Git:   gitutil.Git{Runner: executil.RealRunner{}},
 		Tmux:  tmux.Tmux{Runner: executil.RealRunner{}},
 		State: st,
-	}, nil
+	}
+	if ghutil.Available() {
+		d.PRs = ghutil.GH{Runner: executil.RealRunner{}}
+	}
+	return d, nil
 }
 
 // runRows prints one NUL-terminated "name\tlabel\tdesc" record per tracked

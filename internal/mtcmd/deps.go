@@ -13,6 +13,9 @@ type Deps struct {
 	Git   gitutil.Git
 	Tmux  tmux.Tmux
 	State *state.State
+	// PRs looks up each worktree's PR for the status tags in mt ls/cmd/rm.
+	// nil (gh not installed, or in tests) turns PR status off.
+	PRs PRFetcher
 }
 
 // saveAndAttach persists state to disk and only then hands the terminal
