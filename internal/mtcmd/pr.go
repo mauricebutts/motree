@@ -19,6 +19,15 @@ var prNumberPattern = regexp.MustCompile(`^[0-9]+$`)
 // — a deliberately preserved typo, not a mistake to "fix".
 const prExplainPrompt = "Please give a high level explanation of this PR and it's business purpose"
 
+// prPrompt returns the prompt for a new PR session's claude pane:
+// MOTREE_PR_PROMPT when set, otherwise prExplainPrompt.
+func prPrompt() string {
+	if p := os.Getenv("MOTREE_PR_PROMPT"); p != "" {
+		return p
+	}
+	return prExplainPrompt
+}
+
 // prHolder returns the name of the session already holding prNumber in
 // repoRoot, or "".
 //
@@ -59,7 +68,7 @@ func prHolder(d *Deps, repoRoot, prNumber string) string {
 //
 // Session/window handling follows Create's pattern via ensureSessionWindow,
 // except the claude pane (only when the window is newly created) always
-// gets the fixed prExplainPrompt rather than claudecmd.ResumeCommand, and —
+// gets prPrompt() rather than claudecmd.ResumeCommand, and —
 // unlike Spawn — PR always attaches at the end.
 func PR(d *Deps, gh ghutil.GH, prNumber, title, cwd string, insideTmux bool, now int64) error {
 	if !prNumberPattern.MatchString(prNumber) {
@@ -142,7 +151,7 @@ func PR(d *Deps, gh ghutil.GH, prNumber, title, cwd string, insideTmux bool, now
 	}
 
 	if isNewWindow {
-		if err := d.Tmux.SendKeys(windowTarget+".2", "claude "+tmux.Quote(prExplainPrompt)); err != nil {
+		if err := d.Tmux.SendKeys(windowTarget+".2", "claude "+tmux.Quote(prPrompt())); err != nil {
 			return err
 		}
 	}
