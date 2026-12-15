@@ -1,6 +1,6 @@
 # motree (`mt`)
 
-A personal CLI that orchestrates git worktrees and tmux sessions for doing
+A personal CLI tool that orchestrates git worktrees and tmux sessions for doing
 parallel coding-agent work across one or more repos (see
 `docs/superpowers/specs/2026-11-14-motree-go-design.md` for the full design
 and `docs/superpowers/plans/2026-11-15-motree-go.md` for the build plan).
