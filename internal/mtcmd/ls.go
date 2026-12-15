@@ -131,6 +131,12 @@ func SubagentLine(repos []state.Repo) (line string, found bool) {
 // documented on their assembly below, and the description segment is
 // always present (showing noDescriptionPlaceholder when sess has none).
 func FormatLabel(sess state.Session, status statusfile.Status, found bool) string {
+	return formatLabel(sess, status, found, "")
+}
+
+// formatLabel is FormatLabel plus an optional PR segment (see PRSegment),
+// placed after the repo list and before the description.
+func formatLabel(sess state.Session, status statusfile.Status, found bool, prs string) string {
 	label := sess.Name
 	if found {
 		label = statusEmoji[status] + " " + label
@@ -146,6 +152,10 @@ func FormatLabel(sess state.Session, status statusfile.Status, found bool) strin
 			names[i] = filepath.Base(repo.RepoPath)
 		}
 		label += " (" + strings.Join(names, ",") + ")"
+	}
+
+	if prs != "" {
+		label += " " + prs
 	}
 
 	desc := sess.Description
@@ -174,10 +184,12 @@ func RenderRows(st *state.State) []string {
 func renderRows(st *state.State, includeSubagents bool) []string {
 	sessions := st.SortedSessions()
 	rows := make([]string, 0, len(sessions))
+	prs := loadPRCache()
 
 	for _, sess := range sessions {
 		status, found := SessionStatus(sess.Repos)
-		label := FormatLabel(sess, status, found)
+		seg, _ := PRSegment(sess.Repos, prs)
+		label := formatLabel(sess, status, found, seg)
 
 		if includeSubagents {
 			if line, ok := SubagentLine(sess.Repos); ok {
@@ -255,9 +267,14 @@ func Ls(d *Deps, mtBinaryPath, cwd string, insideTmux bool) error {
 	}
 
 	if _, err := fzfLookPath("fzf"); err != nil {
+		if d.PRs != nil {
+			_ = RefreshPRs(d.PRs, d.State.Sessions, prCacheMaxAge, time.Now())
+		}
+		prs := loadPRCache()
 		for _, sess := range d.State.SortedSessions() {
 			status, found := SessionStatus(sess.Repos)
-			fmt.Println(FormatLabel(sess, status, found))
+			seg, _ := PRSegment(sess.Repos, prs)
+			fmt.Println(formatLabel(sess, status, found, seg))
 			if line, ok := SubagentLine(sess.Repos); ok {
 				fmt.Println(line)
 			}
@@ -289,6 +306,15 @@ func Ls(d *Deps, mtBinaryPath, cwd string, insideTmux bool) error {
 	var waitForPoller func()
 	if listen {
 		waitForPoller = fzfutil.StartReloadPoller(ctx, mtBinaryPath, socketPath)
+	} else if d.PRs != nil {
+		// No live reload, so the rows fzf starts with are all it will ever
+		// show: refresh PR status before rendering them.
+		_ = RefreshPRs(d.PRs, d.State.Sessions, prCacheMaxAge, time.Now())
+		rows = RenderRows(d.State)
+	}
+	waitForPRs := func() {}
+	if listen {
+		waitForPRs = startPRRefresher(ctx, d.PRs, d.State.Sessions)
 	}
 
 	// cancel (and wait) is called explicitly right here, immediately after
@@ -306,6 +332,7 @@ func Ls(d *Deps, mtBinaryPath, cwd string, insideTmux bool) error {
 	if waitForPoller != nil {
 		waitForPoller()
 	}
+	waitForPRs()
 	if runErr != nil {
 		return runErr
 	}

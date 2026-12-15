@@ -152,3 +152,52 @@ func TestAvailable_FalseWhenLookPathFails(t *testing.T) {
 		t.Errorf("Available() = true, want false")
 	}
 }
+
+func TestPRView_ByBranch_ParsesJSON(t *testing.T) {
+	runner := &executil.FakeRunner{Queue: []executil.Response{
+		{Stdout: `{"number":12,"state":"OPEN","isDraft":true}`},
+	}}
+	pr, found, err := GH{Runner: runner}.PRView("/wt", "")
+	if err != nil || !found {
+		t.Fatalf("PRView = found %v, err %v; want found, nil", found, err)
+	}
+	if pr != (PR{Number: 12, State: "OPEN", IsDraft: true}) {
+		t.Errorf("PRView = %+v", pr)
+	}
+	want := "cd '/wt' && 'gh' 'pr' 'view' '--json' 'number,state,isDraft'"
+	if got := runner.Calls[0].Args[1]; got != want {
+		t.Errorf("script = %q, want %q", got, want)
+	}
+}
+
+func TestPRView_ByNumber_PassesNumber(t *testing.T) {
+	runner := &executil.FakeRunner{Queue: []executil.Response{
+		{Stdout: `{"number":7,"state":"MERGED","isDraft":false}`},
+	}}
+	if _, _, err := (GH{Runner: runner}).PRView("/wt", "7"); err != nil {
+		t.Fatal(err)
+	}
+	want := "cd '/wt' && 'gh' 'pr' 'view' '7' '--json' 'number,state,isDraft'"
+	if got := runner.Calls[0].Args[1]; got != want {
+		t.Errorf("script = %q, want %q", got, want)
+	}
+}
+
+func TestPRView_NoPR_NotFoundNoError(t *testing.T) {
+	runner := &executil.FakeRunner{Queue: []executil.Response{
+		{Stderr: `No pull requests found for branch "x"` + "\n", Err: errors.New("exit status 1")},
+	}}
+	_, found, err := GH{Runner: runner}.PRView("/wt", "")
+	if found || err != nil {
+		t.Errorf("PRView = found %v, err %v; want not found, nil", found, err)
+	}
+}
+
+func TestPRView_OtherFailure_ReturnsError(t *testing.T) {
+	runner := &executil.FakeRunner{Queue: []executil.Response{
+		{Stderr: "HTTP 401: Bad credentials\n", Err: errors.New("exit status 1")},
+	}}
+	if _, _, err := (GH{Runner: runner}).PRView("/wt", ""); err == nil {
+		t.Error("PRView err = nil, want error")
+	}
+}

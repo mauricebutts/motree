@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/mauricebutts/motree/internal/fzfutil"
 	"github.com/mauricebutts/motree/internal/state"
@@ -14,7 +15,7 @@ import (
 
 // rmFzfArgs builds `mt rm`'s fzf argv:
 //
-//	fzf --delimiter='\t' --with-nth=2 --height=~40% --reverse --read0 --print0 --prompt='remove> ' --preview='echo {3}' --preview-window=down,3,wrap
+//	fzf --delimiter='\t' --with-nth=2 --height=~40% --reverse --read0 --print0 --ansi --prompt='remove> ' --preview='echo {3}' --preview-window=down,3,wrap
 //
 // Unlike mt ls's picker (fzfutil.BuildArgs), this never reloads and its
 // preview is just the raw description field (column 3), not a __mt_preview
@@ -32,6 +33,7 @@ func rmFzfArgs() []string {
 		"--reverse",
 		"--read0",
 		"--print0",
+		"--ansi",
 		"--prompt=remove> ",
 		"--preview=echo {3}",
 		"--preview-window=down,3,wrap",
@@ -62,6 +64,11 @@ func Rm(d *Deps, cwd string) error {
 		return errors.New("mt rm needs fzf installed to pick a session.")
 	}
 
+	// Rm's picker never reloads, so PR status is refreshed up front: it's
+	// the main thing telling you whether a session is safe to remove.
+	if d.PRs != nil {
+		_ = RefreshPRs(d.PRs, d.State.Sessions, prCacheMaxAge, time.Now())
+	}
 	rows := renderRows(d.State, false)
 
 	selectedName, runErr := fzfutil.Run(d.Tmux.Runner, rows, rmFzfArgs())
