@@ -152,6 +152,8 @@ mt pr <pr_number> [<title>]
     anything, if <title> already names some other session, or if another
     session in this repo already holds <pr_number>.
 
+    Set MOTREE_PR_PROMPT to replace the prompt the claude pane starts with.
+
 mt ls
     List tracked sessions and attach to the one you pick.
 

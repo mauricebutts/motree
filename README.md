@@ -88,3 +88,13 @@ mt help
 
 prints the full command list (`mt <name>`, `mt spawn`, `mt pr`, `mt ls`,
 `mt rm`, `mt cmd`, `mt install-hooks`).
+
+### Customizing the `mt pr` prompt
+
+`mt pr` starts claude with a default prompt asking for a high level
+explanation of the PR. To use your own text, set `MOTREE_PR_PROMPT` in your
+shell startup file:
+
+```
+echo "export MOTREE_PR_PROMPT='Review this PR for bugs and risky changes'" >> ~/.zshrc
+```

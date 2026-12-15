@@ -729,3 +729,17 @@ func TestPR_LegacyPRSessionBareRerun_HealsTheMissingPRNumber(t *testing.T) {
 		t.Errorf("SessionForPR = %q, want %q — the re-run should record the tie", got, "pr-420")
 	}
 }
+
+func TestPRPrompt_DefaultsToFixedPrompt(t *testing.T) {
+	t.Setenv("MOTREE_PR_PROMPT", "")
+	if got := prPrompt(); got != prExplainPrompt {
+		t.Errorf("prPrompt() = %q, want %q", got, prExplainPrompt)
+	}
+}
+
+func TestPRPrompt_UsesEnvOverride(t *testing.T) {
+	t.Setenv("MOTREE_PR_PROMPT", "Review this PR for bugs")
+	if got := prPrompt(); got != "Review this PR for bugs" {
+		t.Errorf("prPrompt() = %q, want %q", got, "Review this PR for bugs")
+	}
+}
