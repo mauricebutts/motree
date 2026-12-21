@@ -144,6 +144,7 @@ const (
 	ansiRed     = "\x1b[31m"
 	ansiMagenta = "\x1b[35m"
 	ansiGray    = "\x1b[90m"
+	ansiYellow  = "\x1b[33m"
 )
 
 // prStateLabel returns the display word and color for pr.

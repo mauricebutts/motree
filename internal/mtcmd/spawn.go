@@ -46,20 +46,21 @@ func Spawn(d *Deps, name, prompt, baseBranchFlag, description, cwd string, now i
 		baseBranch = d.Git.DefaultBranch(repoRoot)
 	}
 
+	newWorktree, fetchFailed := false, false
 	if _, statErr := os.Stat(worktreePath); os.IsNotExist(statErr) {
+		newWorktree = true
 		if err := d.Git.WorktreePrune(repoRoot); err != nil {
 			return err
 		}
-		if err := d.Git.FetchOrigin(repoRoot, baseBranch); err != nil {
-			fmt.Fprintln(os.Stderr, "motree: fetch failed, using local refs")
-		}
+		var baseRef string
+		baseRef, fetchFailed = resolveBaseRef(d, repoRoot, baseBranch)
 
 		if d.Git.BranchExists(repoRoot, branchName) {
 			if err := d.Git.WorktreeAdd(repoRoot, worktreePath, branchName); err != nil {
 				return err
 			}
 		} else {
-			if err := d.Git.WorktreeAddNewBranch(repoRoot, worktreePath, branchName, "origin/"+baseBranch); err != nil {
+			if err := addNewBranchWorktree(d, repoRoot, worktreePath, branchName, baseRef); err != nil {
 				return err
 			}
 		}
@@ -67,6 +68,9 @@ func Spawn(d *Deps, name, prompt, baseBranchFlag, description, cwd string, now i
 
 	d.State.UpsertSession(name, description, now)
 	d.State.EnsureRepo(name, repoRoot, worktreePath)
+	if newWorktree {
+		d.State.SetFetchFailed(name, repoRoot, fetchFailed)
+	}
 
 	newSessionID, err := d.Tmux.NewSession(name, repoName, worktreePath, &tmux.WindowSize{X: 200, Y: 50})
 	if err != nil {
