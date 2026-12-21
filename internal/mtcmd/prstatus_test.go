@@ -124,6 +124,34 @@ func TestPRSegment_NoPRs_NotFound(t *testing.T) {
 	}
 }
 
+func TestPRSegment_MultiRepo_AddsShortNames(t *testing.T) {
+	repos := []state.Repo{
+		{RepoPath: "/w/referral_assistant", WorktreePath: "/1"},
+		{RepoPath: "/w/devops-systems", WorktreePath: "/2"},
+	}
+	c := prCache{
+		"/1": {Found: true, PR: ghutil.PR{Number: 12, State: "CLOSED"}},
+		"/2": {Found: true, PR: ghutil.PR{Number: 200, State: "OPEN"}},
+	}
+	got, _ := PRSegment(repos, c)
+	want := ansiRed + "[#12 closed RA]" + ansiReset + " " + ansiGreen + "[#200 open DS]" + ansiReset
+	if got != want {
+		t.Errorf("PRSegment = %q, want %q", got, want)
+	}
+}
+
+func TestPRSegment_OnlyOneRepoHasPR_StaysPlain(t *testing.T) {
+	repos := []state.Repo{
+		{RepoPath: "/w/referral_assistant", WorktreePath: "/1"},
+		{RepoPath: "/w/devops-systems", WorktreePath: "/2"},
+	}
+	c := prCache{"/1": {Found: true, PR: ghutil.PR{Number: 12, State: "CLOSED"}}, "/2": {Found: false}}
+	got, _ := PRSegment(repos, c)
+	if want := ansiRed + "[#12 closed]" + ansiReset; got != want {
+		t.Errorf("PRSegment = %q, want %q", got, want)
+	}
+}
+
 func TestRenderRows_IncludesCachedPRSegment(t *testing.T) {
 	sessions, _, wtB := prTestSessions(t)
 	_ = RefreshPRs(&fakePRs{resp: map[string]ghutil.PR{wtB: {Number: 9, State: "MERGED"}}}, sessions, time.Minute, time.Now())
