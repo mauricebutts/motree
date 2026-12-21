@@ -155,6 +155,53 @@ func TestCreate_BrandNewSessionNewRepo_CreatesWorktreeBranchAndWindow(t *testing
 	}
 }
 
+func TestCreate_EmptyRepo_FallsBackToOrphanWorktree(t *testing.T) {
+	setClaudeHome(t)
+	repoRoot := t.TempDir()
+	name := "myname"
+	worktreePath := filepath.Join(repoRoot, ".claude", "worktrees", name)
+
+	gitRunner := &executil.FakeRunner{
+		Queue: []executil.Response{
+			{Stdout: repoRoot + "\n"},           // rev-parse --show-toplevel
+			{Err: errors.New("no origin/HEAD")}, // symbolic-ref (DefaultBranch)
+			{},                                  // show-ref main (unborn, but say it "exists")
+			{},                                  // worktree prune
+			{Err: errors.New("no such remote")}, // fetch origin main -> fails
+			{Err: errors.New("no such ref")},    // show-ref origin/main
+			{Err: errors.New("no such ref")},    // show-ref (BranchExists -> false)
+			{Err: errors.New("invalid reference: main")},  // worktree add -b ... main
+			{Err: errors.New("needed a single revision")}, // rev-parse HEAD^{commit} -> no commits
+			{}, // worktree add --orphan
+		},
+	}
+	tmuxRunner := &executil.FakeRunner{
+		Queue: []executil.Response{
+			{Err: errors.New("no server running")},
+			{Stdout: "$1\n"},
+			{}, {}, {}, {}, {},
+		},
+	}
+	d := newDeps(gitRunner, tmuxRunner)
+
+	if err := Create(d, name, "", "", repoRoot, false, 42); err != nil {
+		t.Fatalf("Create returned error: %v", err)
+	}
+
+	tail := gitRunner.Calls[len(gitRunner.Calls)-3:]
+	wantTail := []executil.Call{
+		{Name: "git", Args: []string{"-C", repoRoot, "worktree", "add", "-b", name, worktreePath, "main"}},
+		{Name: "git", Args: []string{"-C", repoRoot, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"}},
+		{Name: "git", Args: []string{"-C", repoRoot, "worktree", "add", "--orphan", "-b", name, worktreePath}},
+	}
+	if !reflect.DeepEqual(tail, wantTail) {
+		t.Errorf("last git Calls = %+v, want %+v", tail, wantTail)
+	}
+	if !d.State.Sessions[0].Repos[0].FetchFailed {
+		t.Errorf("Repos[0].FetchFailed = false, want true")
+	}
+}
+
 func TestCreate_ExistingSessionNewRepo_AddsWindowToExistingTmuxSession(t *testing.T) {
 	setClaudeHome(t)
 	repoRoot := t.TempDir()
@@ -481,6 +528,7 @@ func TestCreate_FetchFailure_IsNonFatal_WarnsAndContinuesWithLocalRefs(t *testin
 			{Stdout: "refs/remotes/origin/main\n"},   // symbolic-ref (DefaultBranch)
 			{},                                       // worktree prune
 			{Err: errors.New("network unreachable")}, // fetch origin main -> fails
+			{},                                       // show-ref origin/main (stale ref exists)
 			{Err: errors.New("no such ref")},         // show-ref (BranchExists -> false)
 			{},                                       // worktree add -b
 			{},                                       // branch --unset-upstream
@@ -506,15 +554,19 @@ func TestCreate_FetchFailure_IsNonFatal_WarnsAndContinuesWithLocalRefs(t *testin
 		{Name: "git", Args: []string{"-C", repoRoot, "symbolic-ref", "refs/remotes/origin/HEAD"}},
 		{Name: "git", Args: []string{"-C", repoRoot, "worktree", "prune"}},
 		{Name: "git", Args: []string{"-C", repoRoot, "fetch", "origin", "main"}},
+		{Name: "git", Args: []string{"-C", repoRoot, "show-ref", "--verify", "--quiet", "refs/remotes/origin/main"}},
 		{Name: "git", Args: []string{"-C", repoRoot, "show-ref", "--verify", "--quiet", "refs/heads/" + name}},
 		{Name: "git", Args: []string{"-C", repoRoot, "worktree", "add", "-b", name, worktreePath, "origin/main"}},
 		{Name: "git", Args: []string{"-C", worktreePath, "branch", "--unset-upstream"}},
 	}
 	if !reflect.DeepEqual(gitRunner.Calls, wantGitCalls) {
-		t.Errorf("git Calls = %+v, want %+v (branch/worktree creation must still proceed despite the fetch failure)", gitRunner.Calls, wantGitCalls)
+		t.Errorf("git Calls = %+v, want %+v (branch/worktree creation must still proceed despite the fetch failure, off the stale origin/main)", gitRunner.Calls, wantGitCalls)
 	}
 
 	if len(d.State.Sessions) != 1 {
 		t.Fatalf("State.Sessions = %+v, want exactly 1 (Create must still complete the session/repo bookkeeping)", d.State.Sessions)
+	}
+	if !d.State.Sessions[0].Repos[0].FetchFailed {
+		t.Errorf("Repos[0].FetchFailed = false, want true after a failed fetch")
 	}
 }

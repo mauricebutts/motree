@@ -129,7 +129,7 @@ func TestRenderRows_IncludesCachedPRSegment(t *testing.T) {
 	_ = RefreshPRs(&fakePRs{resp: map[string]ghutil.PR{wtB: {Number: 9, State: "MERGED"}}}, sessions, time.Minute, time.Now())
 
 	rows := RenderRows(&state.State{Sessions: sessions})
-	if !strings.Contains(rows[0], "(a,b) "+ansiMagenta+"[#9 merged]"+ansiReset+" — ") {
-		t.Errorf("row = %q, want PR tag between repos and description", rows[0])
+	if !strings.Contains(rows[0], "(a,b) "+ansiMagenta+"[#9 merged]"+ansiReset+"\t") {
+		t.Errorf("row = %q, want PR tag right after the repos (no description segment, since the session has none)", rows[0])
 	}
 }

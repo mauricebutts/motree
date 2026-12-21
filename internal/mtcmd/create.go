@@ -35,20 +35,21 @@ func Create(d *Deps, name, baseBranchFlag, description, cwd string, insideTmux b
 		baseBranch = d.Git.DefaultBranch(repoRoot)
 	}
 
+	newWorktree, fetchFailed := false, false
 	if _, statErr := os.Stat(worktreePath); os.IsNotExist(statErr) {
+		newWorktree = true
 		if err := d.Git.WorktreePrune(repoRoot); err != nil {
 			return err
 		}
-		if err := d.Git.FetchOrigin(repoRoot, baseBranch); err != nil {
-			fmt.Fprintln(os.Stderr, "motree: fetch failed, using local refs")
-		}
+		var baseRef string
+		baseRef, fetchFailed = resolveBaseRef(d, repoRoot, baseBranch)
 
 		if d.Git.BranchExists(repoRoot, branchName) {
 			if err := d.Git.WorktreeAdd(repoRoot, worktreePath, branchName); err != nil {
 				return err
 			}
 		} else {
-			if err := d.Git.WorktreeAddNewBranch(repoRoot, worktreePath, branchName, "origin/"+baseBranch); err != nil {
+			if err := addNewBranchWorktree(d, repoRoot, worktreePath, branchName, baseRef); err != nil {
 				return err
 			}
 		}
@@ -56,6 +57,9 @@ func Create(d *Deps, name, baseBranchFlag, description, cwd string, insideTmux b
 
 	d.State.UpsertSession(name, description, now)
 	d.State.EnsureRepo(name, repoRoot, worktreePath)
+	if newWorktree {
+		d.State.SetFetchFailed(name, repoRoot, fetchFailed)
+	}
 
 	sessionID, windowTarget, isNewWindow, err := ensureSessionWindow(d, name, repoName, worktreePath, nil)
 	if err != nil {
@@ -69,6 +73,36 @@ func Create(d *Deps, name, baseBranchFlag, description, cwd string, insideTmux b
 	}
 
 	return saveAndAttach(d, sessionID, insideTmux)
+}
+
+// resolveBaseRef fetches baseBranch from origin and returns the ref a new
+// session branch should start from, plus whether the fetch failed. On
+// success that's "origin/<baseBranch>". On failure (offline, or no origin
+// remote at all) it falls back to a stale "origin/<baseBranch>" if one was
+// fetched before, else to the local baseBranch. Shared by Create and Spawn.
+func resolveBaseRef(d *Deps, repoRoot, baseBranch string) (baseRef string, fetchFailed bool) {
+	if err := d.Git.FetchOrigin(repoRoot, baseBranch); err == nil {
+		return "origin/" + baseBranch, false
+	}
+	baseRef = baseBranch
+	if d.Git.RemoteBranchExists(repoRoot, baseBranch) {
+		baseRef = "origin/" + baseBranch
+	}
+	fmt.Fprintf(os.Stderr, "motree: couldn't fetch from origin, branching off %s from local refs\n", baseRef)
+	return baseRef, true
+}
+
+// addNewBranchWorktree creates branch off baseRef in a new worktree at
+// worktreePath. If that fails because the repo has no commits yet (so
+// baseRef can't exist), it creates the worktree on an orphan branch
+// instead. Shared by Create and Spawn.
+func addNewBranchWorktree(d *Deps, repoRoot, worktreePath, branch, baseRef string) error {
+	err := d.Git.WorktreeAddNewBranch(repoRoot, worktreePath, branch, baseRef)
+	if err == nil || d.Git.HasCommits(repoRoot) {
+		return err
+	}
+	fmt.Fprintln(os.Stderr, "motree: repo has no commits yet, starting the session on an empty branch")
+	return d.Git.WorktreeAddOrphan(repoRoot, worktreePath, branch)
 }
 
 // ensureSessionWindow finds or creates the tmux session sessionName, finds

@@ -300,7 +300,7 @@ func TestFormatLabel_MatchesEmojiDateReposDescriptionFormat(t *testing.T) {
 	}
 }
 
-func TestFormatLabel_NoDescription_ShowsPlaceholder(t *testing.T) {
+func TestFormatLabel_NoDescription_OmitsDescriptionSegment(t *testing.T) {
 	sess := state.Session{
 		Name: "myfeature",
 		Repos: []state.Repo{
@@ -310,7 +310,7 @@ func TestFormatLabel_NoDescription_ShowsPlaceholder(t *testing.T) {
 
 	got := FormatLabel(sess, "", false)
 
-	want := "myfeature (foo) — (no description)"
+	want := "myfeature (foo)"
 	if got != want {
 		t.Errorf("FormatLabel = %q, want %q", got, want)
 	}
@@ -321,7 +321,7 @@ func TestFormatLabel_NoStatusFound_NoEmojiPrefix(t *testing.T) {
 
 	got := FormatLabel(sess, statusfile.Running, false)
 
-	want := "myfeature — (no description)"
+	want := "myfeature"
 	if got != want {
 		t.Errorf("FormatLabel = %q, want %q (found=false must suppress the emoji even though a status value was passed)", got, want)
 	}
@@ -335,7 +335,7 @@ func TestFormatLabel_ZeroLastOpened_OmitsDateSegment(t *testing.T) {
 
 	got := FormatLabel(sess, "", false)
 
-	want := "myfeature — (no description)"
+	want := "myfeature"
 	if got != want {
 		t.Errorf("FormatLabel = %q, want %q (LastOpened==0 must omit the date segment)", got, want)
 	}
@@ -346,7 +346,7 @@ func TestFormatLabel_StoppedEmoji(t *testing.T) {
 
 	got := FormatLabel(sess, statusfile.Stopped, true)
 
-	want := "🛑 myfeature — (no description)"
+	want := "🛑 myfeature"
 	if got != want {
 		t.Errorf("FormatLabel = %q, want %q", got, want)
 	}
@@ -357,7 +357,7 @@ func TestFormatLabel_SubagentsEmoji(t *testing.T) {
 
 	got := FormatLabel(sess, statusfile.Subagents, true)
 
-	want := "🤖 myfeature — (no description)"
+	want := "🤖 myfeature"
 	if got != want {
 		t.Errorf("FormatLabel = %q, want %q", got, want)
 	}
@@ -387,7 +387,7 @@ func TestRenderRows_SortedMostRecentFirst(t *testing.T) {
 		}
 	}
 
-	wantLast := "never-opened\tnever-opened (never) — (no description)\t(no description)"
+	wantLast := "never-opened\tnever-opened (never)\t(no description)"
 	if rows[2] != wantLast {
 		t.Errorf("rows[2] = %q, want %q", rows[2], wantLast)
 	}
@@ -968,4 +968,22 @@ func captureStderrAndReturnErr(t *testing.T, fn func() error) error {
 	var err error
 	captureStderr(t, func() { err = fn() })
 	return err
+}
+
+func TestFormatLabel_FetchFailed_ShowsYellowRemoteWarning(t *testing.T) {
+	sess := state.Session{
+		Name:        "myfeature",
+		Description: "offline work",
+		Repos: []state.Repo{
+			{RepoPath: "/Users/x/Projects/foo", WorktreePath: "/whatever/foo", FetchFailed: true},
+			{RepoPath: "/Users/x/Projects/bar", WorktreePath: "/whatever/bar"},
+		},
+	}
+
+	got := FormatLabel(sess, "", false)
+
+	want := "myfeature (foo,bar) \x1b[33m⚠ couldn't reach remote\x1b[0m — offline work"
+	if got != want {
+		t.Errorf("FormatLabel = %q, want %q", got, want)
+	}
 }

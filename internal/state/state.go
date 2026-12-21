@@ -18,6 +18,10 @@ type Repo struct {
 	// written by an older build still loads: those rows simply carry no PR
 	// number, and SessionForPR never matches them.
 	PRNumber string `json:"pr_number,omitempty"`
+	// FetchFailed records that motree couldn't fetch from origin when it
+	// created this worktree, so its branch started from local refs. mt ls
+	// shows a warning for it.
+	FetchFailed bool `json:"fetch_failed,omitempty"`
 }
 
 type Session struct {
@@ -116,6 +120,22 @@ func (s *State) EnsureRepo(sessionName, repoPath, worktreePath string) {
 				WorktreePath: worktreePath,
 			})
 			return
+		}
+	}
+}
+
+// SetFetchFailed sets FetchFailed on sessionName's row for repoPath. It's
+// a no-op if no such row exists.
+func (s *State) SetFetchFailed(sessionName, repoPath string, failed bool) {
+	for i, sess := range s.Sessions {
+		if sess.Name != sessionName {
+			continue
+		}
+		for j, repo := range sess.Repos {
+			if repo.RepoPath == repoPath {
+				s.Sessions[i].Repos[j].FetchFailed = failed
+				return
+			}
 		}
 	}
 }

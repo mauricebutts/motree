@@ -24,19 +24,28 @@ func (g Git) RepoRoot(cwd string) (string, error) {
 	return strings.TrimSpace(stdout), nil
 }
 
-// DefaultBranch returns the repo's origin/HEAD branch name, falling back to
-// "main" if origin/HEAD can't be resolved.
+// DefaultBranch returns the repo's origin/HEAD branch name. If origin/HEAD
+// can't be resolved (e.g. the repo has no origin remote), it falls back to
+// a local "main" branch, then a local "master" branch, then "main".
 func (g Git) DefaultBranch(repoRoot string) string {
 	stdout, _, err := g.Runner.Run("git", "-C", repoRoot, "symbolic-ref", "refs/remotes/origin/HEAD")
-	if err != nil {
-		return "main"
+	if err == nil {
+		ref := strings.TrimSpace(stdout)
+		if branch := strings.TrimPrefix(ref, "refs/remotes/origin/"); branch != "" {
+			return branch
+		}
 	}
-	ref := strings.TrimSpace(stdout)
-	branch := strings.TrimPrefix(ref, "refs/remotes/origin/")
-	if branch == "" {
-		return "main"
+	if !g.BranchExists(repoRoot, "main") && g.BranchExists(repoRoot, "master") {
+		return "master"
 	}
-	return branch
+	return "main"
+}
+
+// RemoteBranchExists reports whether origin/<branch> exists as a
+// remote-tracking ref in repoRoot (from an earlier fetch).
+func (g Git) RemoteBranchExists(repoRoot, branch string) bool {
+	_, _, err := g.Runner.Run("git", "-C", repoRoot, "show-ref", "--verify", "--quiet", "refs/remotes/origin/"+branch)
+	return err == nil
 }
 
 // BranchExists reports whether branch exists as a local branch in repoRoot.
@@ -69,6 +78,21 @@ func (g Git) WorktreeAddNewBranch(repoRoot, worktreePath, branch, baseRef string
 	}
 	g.Runner.Run("git", "-C", worktreePath, "branch", "--unset-upstream")
 	return nil
+}
+
+// HasCommits reports whether repoRoot's HEAD points at a commit. It's false
+// for a freshly `git init`ed repo whose branch is still unborn.
+func (g Git) HasCommits(repoRoot string) bool {
+	_, _, err := g.Runner.Run("git", "-C", repoRoot, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+	return err == nil
+}
+
+// WorktreeAddOrphan creates a worktree at worktreePath on a new, unborn
+// branch with no history. Used for repos with no commits yet, where there's
+// no base ref to branch from.
+func (g Git) WorktreeAddOrphan(repoRoot, worktreePath, branch string) error {
+	_, _, err := g.Runner.Run("git", "-C", repoRoot, "worktree", "add", "--orphan", "-b", branch, worktreePath)
+	return err
 }
 
 // WorktreeAddDetached creates a detached-HEAD worktree at worktreePath.

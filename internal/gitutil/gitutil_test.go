@@ -232,3 +232,56 @@ func TestWorktreeRemove_Failure_ReturnsErrorWithGitStderr(t *testing.T) {
 		t.Errorf("WorktreeRemove error = %q, want it to contain git's actual stderr text", err.Error())
 	}
 }
+
+func TestDefaultBranch_NoOrigin_UsesLocalMasterWhenNoMain(t *testing.T) {
+	repo := t.TempDir()
+	runGit(t, repo, "init", "-q", "-b", "master")
+	runGit(t, repo, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "--allow-empty", "-q", "-m", "init")
+	g := Git{Runner: executil.RealRunner{}}
+
+	if got := g.DefaultBranch(repo); got != "master" {
+		t.Errorf("DefaultBranch() = %q, want %q", got, "master")
+	}
+
+	// Once a local main exists, it wins over master.
+	runGit(t, repo, "branch", "main")
+	if got := g.DefaultBranch(repo); got != "main" {
+		t.Errorf("DefaultBranch() with local main = %q, want %q", got, "main")
+	}
+}
+
+func TestRemoteBranchExists(t *testing.T) {
+	g := Git{Runner: executil.RealRunner{}}
+
+	if !g.RemoteBranchExists(setupRepo(t, "main"), "main") {
+		t.Errorf("RemoteBranchExists(main) on a clone = false, want true")
+	}
+
+	local := t.TempDir()
+	runGit(t, local, "init", "-q", "-b", "main")
+	runGit(t, local, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "--allow-empty", "-q", "-m", "init")
+	if g.RemoteBranchExists(local, "main") {
+		t.Errorf("RemoteBranchExists(main) on a repo with no remotes = true, want false")
+	}
+}
+
+func TestWorktreeAddOrphan_EmptyRepo(t *testing.T) {
+	repo := t.TempDir()
+	runGit(t, repo, "init", "-q", "-b", "main")
+	g := Git{Runner: executil.RealRunner{}}
+
+	if g.HasCommits(repo) {
+		t.Fatalf("HasCommits() on an empty repo = true, want false")
+	}
+	if err := g.WorktreeAddNewBranch(repo, filepath.Join(repo, "wt-fail"), "feat", "main"); err == nil {
+		t.Fatalf("WorktreeAddNewBranch off unborn main succeeded, want error")
+	}
+
+	wt := filepath.Join(repo, "wt")
+	if err := g.WorktreeAddOrphan(repo, wt, "feat"); err != nil {
+		t.Fatalf("WorktreeAddOrphan: %v", err)
+	}
+	if got := strings.TrimSpace(runGit(t, wt, "symbolic-ref", "--short", "HEAD")); got != "feat" {
+		t.Errorf("worktree HEAD = %q, want %q", got, "feat")
+	}
+}

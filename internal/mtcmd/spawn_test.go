@@ -210,6 +210,7 @@ func TestSpawn_FetchFailure_IsNonFatal_WarnsAndContinuesWithLocalRefs(t *testing
 			{Stdout: "refs/remotes/origin/main\n"},
 			{},                                       // worktree prune
 			{Err: errors.New("network unreachable")}, // fetch origin main -> fails
+			{Err: errors.New("no such ref")},         // show-ref origin/main (no origin at all)
 			{Err: errors.New("no such ref")},
 			{},
 			{},
@@ -234,12 +235,16 @@ func TestSpawn_FetchFailure_IsNonFatal_WarnsAndContinuesWithLocalRefs(t *testing
 		{Name: "git", Args: []string{"-C", repoRoot, "symbolic-ref", "refs/remotes/origin/HEAD"}},
 		{Name: "git", Args: []string{"-C", repoRoot, "worktree", "prune"}},
 		{Name: "git", Args: []string{"-C", repoRoot, "fetch", "origin", "main"}},
+		{Name: "git", Args: []string{"-C", repoRoot, "show-ref", "--verify", "--quiet", "refs/remotes/origin/main"}},
 		{Name: "git", Args: []string{"-C", repoRoot, "show-ref", "--verify", "--quiet", "refs/heads/" + name}},
-		{Name: "git", Args: []string{"-C", repoRoot, "worktree", "add", "-b", name, worktreePath, "origin/main"}},
+		{Name: "git", Args: []string{"-C", repoRoot, "worktree", "add", "-b", name, worktreePath, "main"}},
 		{Name: "git", Args: []string{"-C", worktreePath, "branch", "--unset-upstream"}},
 	}
 	if !reflect.DeepEqual(gitRunner.Calls, wantGitCalls) {
-		t.Errorf("git Calls = %+v, want %+v (branch/worktree creation must still proceed despite the fetch failure)", gitRunner.Calls, wantGitCalls)
+		t.Errorf("git Calls = %+v, want %+v (with no origin/main ref, the branch must start from local main)", gitRunner.Calls, wantGitCalls)
+	}
+	if !d.State.Sessions[0].Repos[0].FetchFailed {
+		t.Errorf("Repos[0].FetchFailed = false, want true after a failed fetch")
 	}
 }
 

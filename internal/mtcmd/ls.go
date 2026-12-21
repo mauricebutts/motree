@@ -124,12 +124,27 @@ func SubagentLine(repos []state.Repo) (line string, found bool) {
 	return subagentIndent + strings.Join(emojis, " "), true
 }
 
+// fetchWarning is the yellow label segment shown for a session with any
+// repo whose worktree couldn't be fetched from origin when it was created
+// (see state.Repo.FetchFailed).
+const fetchWarning = ansiYellow + "⚠ couldn't reach remote" + ansiReset
+
+// anyFetchFailed reports whether any repo in repos has FetchFailed set.
+func anyFetchFailed(repos []state.Repo) bool {
+	for _, repo := range repos {
+		if repo.FetchFailed {
+			return true
+		}
+	}
+	return false
+}
+
 // FormatLabel renders a session's row label:
 // "<emoji> <name> | <Mon date> (<repos>) — <description>" (no
 // trailing space after the name when there's no emoji), where the emoji,
-// date, and repo-list segments are each present only under the conditions
-// documented on their assembly below, and the description segment is
-// always present (showing noDescriptionPlaceholder when sess has none).
+// date, repo-list, and description segments are each present only under
+// the conditions documented on their assembly below. The " — <description>"
+// segment is left out entirely when sess has no description.
 func FormatLabel(sess state.Session, status statusfile.Status, found bool) string {
 	return formatLabel(sess, status, found, "")
 }
@@ -154,15 +169,17 @@ func formatLabel(sess state.Session, status statusfile.Status, found bool, prs s
 		label += " (" + strings.Join(names, ",") + ")"
 	}
 
+	if anyFetchFailed(sess.Repos) {
+		label += " " + fetchWarning
+	}
+
 	if prs != "" {
 		label += " " + prs
 	}
 
-	desc := sess.Description
-	if desc == "" {
-		desc = noDescriptionPlaceholder
+	if sess.Description != "" {
+		label += " — " + sess.Description
 	}
-	label += " — " + desc
 
 	return label
 }
