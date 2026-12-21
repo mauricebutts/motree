@@ -165,15 +165,36 @@ func prStateLabel(pr ghutil.PR) (word, color string) {
 
 // PRSegment renders the colored "[#12 open]" tags for every repo in repos
 // that has a cached PR, joined by spaces. found is false when none do.
+//
+// When the tagged PRs span more than one repo, each tag also names its repo
+// by short name (see repoShortNames): "[#12 closed RA] [#200 open DS]".
 func PRSegment(repos []state.Repo, cache prCache) (segment string, found bool) {
-	var tags []string
+	var tagged []state.Repo
+	repoSet := map[string]bool{}
 	for _, repo := range repos {
-		e, ok := cache[repo.WorktreePath]
-		if !ok || !e.Found {
-			continue
+		if e, ok := cache[repo.WorktreePath]; ok && e.Found {
+			tagged = append(tagged, repo)
+			repoSet[repo.RepoPath] = true
 		}
+	}
+
+	var short map[string]string
+	if len(repoSet) > 1 {
+		paths := make([]string, 0, len(repoSet))
+		for p := range repoSet {
+			paths = append(paths, p)
+		}
+		short = repoShortNames(paths)
+	}
+
+	var tags []string
+	for _, repo := range tagged {
+		e := cache[repo.WorktreePath]
 		word, color := prStateLabel(e.PR)
 		tag := fmt.Sprintf("[#%d %s]", e.PR.Number, word)
+		if short != nil {
+			tag = fmt.Sprintf("[#%d %s %s]", e.PR.Number, word, short[repo.RepoPath])
+		}
 		if color != "" {
 			tag = color + tag + ansiReset
 		}
